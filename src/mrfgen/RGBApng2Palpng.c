@@ -246,7 +246,8 @@ int return_code=0;
       
       redarr[j] = greenarr[j] = bluearr[j] = j;
       alphaarr[j] = 255;
-  } else {
+    } 
+  else {
     if ( (lut = fopen(lutname, "r")) != NULL ) {
     	if (strlen(lutname) > 4 && ((!strcmp(lutname + strlen(lutname) - 4, ".xml")))) {
     		fprintf(stderr, "Opening colormap file %s\n", lutname);
