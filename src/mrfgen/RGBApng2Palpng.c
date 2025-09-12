@@ -31,6 +31,7 @@ typedef unsigned char byte;
 #define TRUE (!FALSE)
 
 #define MAXNAMELENGTH 200
+#define PALETTE_SIZE 256
 
 /* Face it, if more than 100 image colors are not the the color table you've obviously got the wrong table! */
 #define MAX_NOT_FOUND 100
@@ -51,7 +52,7 @@ byte *imgarr;
 int userfill=-1;
 int colorstyle=GRAYSCALE;
 int red, green, blue, alpha;
-int redarr[256], greenarr[256], bluearr[256], alphaarr[256];
+int redarr[PALETTE_SIZE], greenarr[PALETTE_SIZE], bluearr[PALETTE_SIZE], alphaarr[PALETTE_SIZE];
 unsigned char lutname[MAXNAMELENGTH];
 unsigned char verbose=FALSE;
 
@@ -236,10 +237,10 @@ int return_code=0;
 
   imgarr = (byte *) malloc(height * width * sizeof(byte));
 
-  png_palette = (png_colorp)malloc( 256 * sizeof( png_color) );
+  png_palette = (png_colorp)malloc( PALETTE_SIZE * sizeof( png_color) );
   dest_pal = png_palette;
   if (colorstyle == GRAYSCALE)
-    for (j=0; j<256; j++) {
+    for (j=0; j<PALETTE_SIZE; j++) {
       dest_pal->red = dest_pal->green = dest_pal->blue = j;
       dest_pal++;
       
@@ -309,7 +310,7 @@ int return_code=0;
     		    free(buffer);
 
     			// fill in palette with 0,0,0,0 values
-    			for (; j<256; j++) {
+      		for (; j<PALETTE_SIZE; j++) {
                     dest_pal->red = dest_pal->green = dest_pal->blue = 0;
                     dest_pal++;  // Not sure  if this is needed
 
@@ -319,7 +320,7 @@ int return_code=0;
     			}
     		}
     	} else {
-			for (j=0; j<256; j++)
+    	for (j=0; j<PALETTE_SIZE; j++)
 			  if ( fscanf(lut, "%d %d %d %d", &red, &green, &blue, &alpha) != 4 ) {
 				  fprintf(stderr, "Cannot read color index %d in LUT file\n", j);
 				  exit(-1);
@@ -342,8 +343,8 @@ int return_code=0;
     }
   }
 
-  png_trans = (unsigned char *)malloc(256 * sizeof(unsigned char));
-  for (j=0; j<256; j++) {
+  png_trans = (unsigned char *)malloc(PALETTE_SIZE * sizeof(unsigned char));
+  for (j=0; j<PALETTE_SIZE; j++) {
     png_trans[j] = alphaarr[j];
   }
 
@@ -379,7 +380,7 @@ int return_code=0;
       blue = image_data[i*width*bytesperpixel+j*bytesperpixel+2];
   
       found = FALSE;
-      for (k = 0;  k < 256;  k++) {
+      for (k = 0;  k < PALETTE_SIZE;  k++) {
 
         if ( red == redarr[k] &&
              green == greenarr[k] &&
@@ -476,14 +477,14 @@ int return_code=0;
     exit(-1);
   }
 
-  png_set_PLTE(png_ptr, info_ptr, png_palette, 256);
+  png_set_PLTE(png_ptr, info_ptr, png_palette, PALETTE_SIZE);
 
   if (setjmp(png_jmpbuf(png_ptr))) {
     fprintf(stderr, "Error during PNG set transparency\n");
     exit(-1);
   }
 
-  png_set_tRNS(png_ptr, info_ptr, png_trans, 256, NULL);
+  png_set_tRNS(png_ptr, info_ptr, png_trans, PALETTE_SIZE, NULL);
 
   if (setjmp(png_jmpbuf(png_ptr))) {
     fprintf(stderr, "Error during PNG write info\n");
