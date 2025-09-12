@@ -1,3 +1,4 @@
+
 /*
 * Licensed under the Apache License, Version 2.0 (the "License");
 * you may not use this file except in compliance with the License.
@@ -22,6 +23,20 @@
 #include <stdlib.h>
 #include <string.h>
 #include <png.h>
+#include <stdint.h>
+
+// Simple hash table for RGB to palette index
+#define HASH_SIZE 1024
+typedef struct {
+  uint32_t rgb;
+  int index;
+} RGBHashEntry;
+RGBHashEntry rgb_hash[HASH_SIZE];
+
+// Hash function for RGB
+static inline uint32_t rgb_hash_func(int r, int g, int b) {
+  return ((r * 73856093) ^ (g * 19349663) ^ (b * 83492791)) % HASH_SIZE;
+}
 
 /* from gif.h */
 typedef unsigned char byte;
@@ -372,6 +387,14 @@ int return_code=0;
   
   if ( verbose ) fprintf(stderr, "Bytes per Pixel: %d\n", bytesperpixel);
 
+  // Build hash table for palette
+  for (k = 0; k < PALETTE_SIZE; k++) {
+    uint32_t rgb = ((redarr[k] & 0xFF) << 16) | ((greenarr[k] & 0xFF) << 8) | (bluearr[k] & 0xFF);
+    uint32_t h = rgb_hash_func(redarr[k], greenarr[k], bluearr[k]);
+    rgb_hash[h].rgb = rgb;
+    rgb_hash[h].index = k;
+  }
+
   for (i = 0;  i < height;  i++) {
     for (j = 0;  j < width;  j++) {
 
@@ -379,31 +402,27 @@ int return_code=0;
       red = image_data[i*width*bytesperpixel+j*bytesperpixel];
       green = image_data[i*width*bytesperpixel+j*bytesperpixel+1];
       blue = image_data[i*width*bytesperpixel+j*bytesperpixel+2];
-  
-      found = FALSE;
-      for (k = 0;  k < PALETTE_SIZE;  k++) {
 
-        if ( red == redarr[k] &&
-             green == greenarr[k] &&
-             blue == bluearr[k] ) {
-              imgarr[idx] = (unsigned char) k;
-              found = TRUE;
-              break;
-        }
-      }
-      if ( !found ) {
-        imgarr[idx] = (unsigned char) userfill;
+      # Build the hash value for the current pixel
+      uint32_t rgb = ((red & 0xFF) << 16) | ((green & 0xFF) << 8) | (blue & 0xFF);
+      uint32_t h = rgb_hash_func(red, green, blue);
+
+      # Check the hash table for a match
+      if (rgb_hash[h].rgb == rgb) {
+        imgarr[idx] = (unsigned char)rgb_hash[h].index;
+      } else {
+        imgarr[idx] = (unsigned char)userfill;
+
+        # Capture colors not found in the palette
         found = FALSE;
-        if ( num_not_found < MAX_NOT_FOUND ) {
+        if (num_not_found < MAX_NOT_FOUND) {
           for (k = 0; k < num_not_found; k++) {
-            if ( red == rednotfound[k] &&
-                 green == greennotfound[k] &&
-                 blue == bluenotfound[k] ) {
+            if (red == rednotfound[k] && green == greennotfound[k] && blue == bluenotfound[k]) {
               found = TRUE;
               break;
             }
           }
-          if ( !found ) {
+          if (!found) {
             rednotfound[num_not_found] = red;
             greennotfound[num_not_found] = green;
             bluenotfound[num_not_found] = blue;
