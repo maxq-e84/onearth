@@ -1,4 +1,3 @@
-
 /*
 * Licensed under the Apache License, Version 2.0 (the "License");
 * you may not use this file except in compliance with the License.
@@ -20,23 +19,10 @@
 */
 
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <png.h>
-#include <stdint.h>
-
-// Simple hash table for RGB to palette index
-#define HASH_SIZE 1024
-typedef struct {
-  uint32_t rgb;
-  int index;
-} RGBHashEntry;
-RGBHashEntry rgb_hash[HASH_SIZE];
-
-// Hash function for RGB
-static inline uint32_t rgb_hash_func(int r, int g, int b) {
-  return ((r * 73856093) ^ (g * 19349663) ^ (b * 83492791)) % HASH_SIZE;
-}
 
 /* from gif.h */
 typedef unsigned char byte;
@@ -55,7 +41,24 @@ typedef unsigned char byte;
 #define png_infopp_NULL (png_infopp)NULL
 #define int_p_NULL (int*)NULL
 
-enum {COLOR, GRAYSCALE};
+
+typedef enum {
+  COLOR = 0,
+  GRAYSCALE = 1
+} ColorStyle;
+
+// Simple hash table for RGB to palette index
+#define HASH_SIZE 1024
+typedef struct {
+  uint32_t rgb;
+  int index;
+} RGBHashEntry;
+RGBHashEntry rgb_hash[HASH_SIZE];
+
+// Hash function for RGB
+static inline uint32_t rgb_hash_func(int r, int g, int b) {
+  return ((r * 73856093) ^ (g * 19349663) ^ (b * 83492791)) % HASH_SIZE;
+}
 
 
 int main(int argc, char *argv[])
@@ -65,7 +68,7 @@ int idx, k, j;
 FILE *fd, *lut=NULL;
 byte *imgarr;
 int userfill=-1;
-int colorstyle=GRAYSCALE;
+ColorStyle colorstyle = GRAYSCALE;
 int red, green, blue, alpha;
 int redarr[PALETTE_SIZE], greenarr[PALETTE_SIZE], bluearr[PALETTE_SIZE], alphaarr[PALETTE_SIZE];
 unsigned char lutname[MAXNAMELENGTH];
