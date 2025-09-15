@@ -35,6 +35,87 @@ typedef unsigned char byte;
 /* Face it, if more than 100 image colors are not the the color table you've obviously got the wrong table! */
 #define MAX_NOT_FOUND 100
 
+/* Hash table for fast palette lookup */
+#define HASH_TABLE_SIZE 1024  /* Power of 2 for efficient modulo */
+
+typedef struct {
+    int red, green, blue;  /* RGB values */
+    int palette_index;     /* Index in palette */
+    int valid;            /* 1 if entry is valid, 0 if empty */
+} hash_entry_t;
+
+static hash_entry_t hash_table[HASH_TABLE_SIZE];
+
+/* Simple hash function for RGB triplet */
+static inline unsigned int rgb_hash(int r, int g, int b) {
+    /* Combine RGB values using bit shifts and XOR for good distribution */
+    return ((unsigned int)r << 16) ^ ((unsigned int)g << 8) ^ (unsigned int)b;
+}
+
+/* Initialize hash table */
+static void init_hash_table(void) {
+    int i;
+    for (i = 0; i < HASH_TABLE_SIZE; i++) {
+        hash_table[i].valid = 0;
+    }
+}
+
+/* Insert RGB->palette_index mapping into hash table */
+static void hash_table_insert(int r, int g, int b, int palette_index) {
+    unsigned int hash = rgb_hash(r, g, b) % HASH_TABLE_SIZE;
+    unsigned int original_hash = hash;
+    
+    /* Linear probing for collision resolution */
+    while (hash_table[hash].valid) {
+        /* Check if we're updating an existing entry */
+        if (hash_table[hash].red == r && 
+            hash_table[hash].green == g && 
+            hash_table[hash].blue == b) {
+            hash_table[hash].palette_index = palette_index;
+            return;
+        }
+        
+        hash = (hash + 1) % HASH_TABLE_SIZE;
+        
+        /* If we've gone full circle, table is full (shouldn't happen with 256 colors max) */
+        if (hash == original_hash) {
+            fprintf(stderr, "Warning: Hash table full, performance may degrade\n");
+            return;
+        }
+    }
+    
+    /* Insert new entry */
+    hash_table[hash].red = r;
+    hash_table[hash].green = g;
+    hash_table[hash].blue = b;
+    hash_table[hash].palette_index = palette_index;
+    hash_table[hash].valid = 1;
+}
+
+/* Lookup palette index for RGB triplet */
+static int hash_table_lookup(int r, int g, int b) {
+    unsigned int hash = rgb_hash(r, g, b) % HASH_TABLE_SIZE;
+    unsigned int original_hash = hash;
+    
+    /* Linear probing to find entry */
+    while (hash_table[hash].valid) {
+        if (hash_table[hash].red == r && 
+            hash_table[hash].green == g && 
+            hash_table[hash].blue == b) {
+            return hash_table[hash].palette_index;
+        }
+        
+        hash = (hash + 1) % HASH_TABLE_SIZE;
+        
+        /* If we've gone full circle, not found */
+        if (hash == original_hash) {
+            break;
+        }
+    }
+    
+    return -1;  /* Not found */
+}
+
 /* Fixes PNG issue with libpng > 1.4 */
 #define png_infopp_NULL (png_infopp)NULL
 #define int_p_NULL (int*)NULL
@@ -238,6 +319,10 @@ int return_code=0;
 
   png_palette = (png_colorp)malloc( 256 * sizeof( png_color) );
   dest_pal = png_palette;
+  
+  /* Initialize hash table for fast palette lookup */
+  init_hash_table();
+  
   if (colorstyle == GRAYSCALE)
     for (j=0; j<256; j++) {
       dest_pal->red = dest_pal->green = dest_pal->blue = j;
@@ -245,6 +330,9 @@ int return_code=0;
       
       redarr[j] = greenarr[j] = bluearr[j] = j;
       alphaarr[j] = 255;
+      
+      /* Add to hash table for fast lookup */
+      hash_table_insert(j, j, j, j);
   } else {
     if ( (lut = fopen(lutname, "r")) != NULL ) {
     	if (strlen(lutname) > 4 && ((!strcmp(lutname + strlen(lutname) - 4, ".xml")))) {
@@ -302,6 +390,10 @@ int return_code=0;
 						bluearr[j] = blue;
 						alphaarr[j] = alpha;
 						if ( verbose ) fprintf(stderr, "RGBA: %d %d %d %d \n", redarr[j], greenarr[j] , bluearr[j], alphaarr[j]);
+						
+						/* Add to hash table for fast lookup */
+						hash_table_insert(red, green, blue, j);
+						
 						j++;
 					}
     			} while(c != EOF);;
@@ -316,6 +408,9 @@ int return_code=0;
                     redarr[j] = greenarr[j] = bluearr[j] = alphaarr[j] = 0;
 
                     if ( verbose ) fprintf(stderr, "RGBA: %d %d %d %d \n", redarr[j], greenarr[j] , bluearr[j], alphaarr[j]);
+                    
+                    /* Add to hash table for fast lookup */
+                    hash_table_insert(0, 0, 0, j);
     			}
     		}
     	} else {
@@ -333,6 +428,9 @@ int return_code=0;
 				  greenarr[j] = green;
 				  bluearr[j] = blue;
 				  alphaarr[j] = alpha;
+				  
+				  /* Add to hash table for fast lookup */
+				  hash_table_insert(red, green, blue, j);
 			  }
 			fclose(lut);
     	}
@@ -379,15 +477,11 @@ int return_code=0;
       blue = image_data[i*width*bytesperpixel+j*bytesperpixel+2];
   
       found = FALSE;
-      for (k = 0;  k < 256;  k++) {
-
-        if ( red == redarr[k] &&
-             green == greenarr[k] &&
-             blue == bluearr[k] ) {
-              imgarr[idx] = (unsigned char) k;
-              found = TRUE;
-              break;
-        }
+      /* Use hash table for fast palette lookup instead of linear search */
+      k = hash_table_lookup(red, green, blue);
+      if (k >= 0) {
+        imgarr[idx] = (unsigned char) k;
+        found = TRUE;
       }
       if ( !found ) {
         imgarr[idx] = (unsigned char) userfill;
