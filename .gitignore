@@ -17,6 +17,7 @@ build
 /src/test/mrfgen_files/jpng/temp*
 /src/mrfgen/RgbToPalLib.c
 /src/mrfgen/RgbToPalLib.*.so
+/src/mrfgen/RGBApng2Palpng
 /tmp/
 .vscode/*
 *.pyc
